@@ -12,6 +12,7 @@ from datetime import date,datetime,timezone
 from pathlib import Path
 from server import fetch_quotes,eastern,validate_symbol
 from universes import load_universe
+import history_source
 
 ROOT=Path(__file__).resolve().parent
 
@@ -22,12 +23,24 @@ def validate_scan_quote(data,scan_date):
         raise ValueError(f'数据未齐：要求{scan_date}，实际截至{bars[-1]["date"] if bars else "无日线"}')
     return bars
 
-def _quote(member,scan_date):
-    try:
-        data=fetch_quotes(member['symbol']);data['bars']=validate_scan_quote(data,scan_date)
-        data['scanDate']=scan_date
-        return data,None
-    except Exception as exc:return None,str(exc)
+def _quote(member,scan_date,history=None):
+    cached=(history or {}).get(member['symbol'])
+    if cached is not None:
+        try:
+            data=dict(cached);data['bars']=validate_scan_quote(data,scan_date)
+            data['scanDate']=scan_date
+            return data,None
+        except Exception:
+            pass
+    error=None
+    for attempt,delay in enumerate([0,5,20]):
+        if delay:time.sleep(delay)
+        try:
+            data=fetch_quotes(member['symbol']);data['bars']=validate_scan_quote(data,scan_date)
+            data['scanDate']=scan_date
+            return data,None
+        except Exception as exc:error=exc
+    return None,str(error)
 
 def write_reports(report,folder):
     folder.mkdir(parents=True,exist_ok=True)
@@ -89,11 +102,12 @@ def run_scan(scan_date,workers=4,limit=None,symbols=None,sizing_config=None):
     planned=len(members)
     if limit:members=members[:limit]
     (folder/'universe.json').write_text(json.dumps({'retrievedAt':datetime.now(timezone.utc).isoformat(),'universe':universe,'members':members},ensure_ascii=False,indent=2),encoding='utf-8')
+    history={} if symbols else history_source.preload(members,scan_date)
     records=[];started=datetime.now(timezone.utc).isoformat()
     process=subprocess.Popen(['node',str(ROOT/'scan_core.mjs')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',cwd=ROOT)
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures={pool.submit(_quote,m,scan_date):m for m in members}
+            futures={pool.submit(_quote,m,scan_date,history):m for m in members}
             for future in as_completed(futures):
                 member=futures[future];data,error=future.result()
                 record={**member,'classification':'error','error':error or ''}

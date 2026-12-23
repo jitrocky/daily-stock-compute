@@ -89,6 +89,11 @@ def run(requested=None):
         report['coverageWarning'] = 'Closed market excluded: ' + ', '.join(set(['SP500','TSX60']) - set(groups))
         scanner.write_reports(report, folder)
     valid = [r for r in report['records'] if r['classification'] != 'error']
+    from collections import Counter
+    errors = Counter((r.get('error') or '')[:120] for r in report['records']
+                     if r['classification'] == 'error')
+    print(f"coverage valid {len(valid)}/{len(report['records'])}; "
+          f"top errors: {errors.most_common(5)}", flush=True)
     if not valid or len(valid) < len(report['records']) * .5:
         raise ValueError('Insufficient valid coverage; retained audit, publication stopped')
     if any(r.get('dataDate') != day for r in valid):
