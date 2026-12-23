@@ -84,7 +84,7 @@ def run(requested=None):
                     result[group] = {**result[group], 'members': []}
             return result
         scanner.load_universe = load_one
-    report = scanner.run_scan(day, workers=4)
+    report = scanner.run_scan(day, workers=10)
     if len(groups) == 1:
         report['coverageWarning'] = 'Closed market excluded: ' + ', '.join(set(['SP500','TSX60']) - set(groups))
         scanner.write_reports(report, folder)
