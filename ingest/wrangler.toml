@@ -7,3 +7,4 @@ workers_dev = true
 binding = "DB"
 database_name = "daily-stock-mail"
 database_id = "a5d1bcb2-02ba-4c7a-90e1-1cbcdfb53d5d"
+# Workers Builds deploy
