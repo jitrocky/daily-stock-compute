@@ -1,10 +1,9 @@
-"""Primary quote source: guanlan-compute public history shards.
+"""Sole quote source: guanlan-compute public history shards.
 
-Yahoo rate-limits GitHub runner IPs after a few hundred symbols, which left
-valid coverage under the 50% publication gate. The public history library is
-rebuilt nightly by guanlan-compute and already holds 5y bars for the whole
-SP500+TSX60 universe, so scan from it and only fall back to Yahoo/Nasdaq for
-the handful of symbols whose history has not reached the scan date yet.
+The daily scan reads bars only from the guanlan history library, rebuilt
+nightly by guanlan-compute. Symbols missing there, or whose history has
+not reached the scan date, are skipped as errors; there is no Yahoo,
+Nasdaq, or other backfill.
 """
 import json
 import os
@@ -76,7 +75,8 @@ def preload(members, scan_date):
 
     At 21:00 Toronto the history library may still hold yesterday (guanlan
     compute finishes later), so poll until coverage is high or the wait
-    budget runs out, then let the caller fall back per-symbol.
+    budget runs out. Symbols still missing after that are skipped by the
+    caller, never backfilled from another source.
     """
     wait = int(os.getenv('HISTORY_WAIT_SECONDS', '2700'))
     deadline = time.time() + wait

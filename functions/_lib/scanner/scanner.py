@@ -5,12 +5,11 @@ import gzip
 import json
 import subprocess
 import sys
-import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor,as_completed
 from datetime import date,datetime,timezone
 from pathlib import Path
-from server import fetch_quotes,eastern,validate_symbol
+from server import eastern,validate_symbol
 from universes import load_universe
 import history_source
 
@@ -24,23 +23,18 @@ def validate_scan_quote(data,scan_date):
     return bars
 
 def _quote(member,scan_date,history=None):
+    # Daily scan uses the guanlan history library only. Symbols missing
+    # there (or not yet reaching scan_date) are recorded as errors and
+    # skipped; never backfill from Yahoo/Nasdaq or any other source.
     cached=(history or {}).get(member['symbol'])
-    if cached is not None:
-        try:
-            data=dict(cached);data['bars']=validate_scan_quote(data,scan_date)
-            data['scanDate']=scan_date
-            return data,None
-        except Exception:
-            pass
-    error=None
-    for attempt,delay in enumerate([0,5,20]):
-        if delay:time.sleep(delay)
-        try:
-            data=fetch_quotes(member['symbol']);data['bars']=validate_scan_quote(data,scan_date)
-            data['scanDate']=scan_date
-            return data,None
-        except Exception as exc:error=exc
-    return None,str(error)
+    if cached is None:
+        return None,f'观澜历史库缺失或未到{scan_date}，不补抓'
+    try:
+        data=dict(cached);data['bars']=validate_scan_quote(data,scan_date)
+        data['scanDate']=scan_date
+        return data,None
+    except Exception as exc:
+        return None,str(exc)
 
 def write_reports(report,folder):
     folder.mkdir(parents=True,exist_ok=True)
@@ -102,7 +96,7 @@ def run_scan(scan_date,workers=4,limit=None,symbols=None,sizing_config=None):
     planned=len(members)
     if limit:members=members[:limit]
     (folder/'universe.json').write_text(json.dumps({'retrievedAt':datetime.now(timezone.utc).isoformat(),'universe':universe,'members':members},ensure_ascii=False,indent=2),encoding='utf-8')
-    history={} if symbols else history_source.preload(members,scan_date)
+    history=history_source.preload(members,scan_date)
     records=[];started=datetime.now(timezone.utc).isoformat()
     process=subprocess.Popen(['node',str(ROOT/'scan_core.mjs')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',cwd=ROOT)
     try:
