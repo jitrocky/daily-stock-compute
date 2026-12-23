@@ -1,0 +1,9 @@
+name = "dailystock-ingest"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "daily-stock-mail"
+database_id = "a5d1bcb2-02ba-4c7a-90e1-1cbcdfb53d5d"
