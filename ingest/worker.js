@@ -1910,8 +1910,9 @@ async function verifyOidc(token) {
   return claims;
 }
 var noStore = (c) => c.header("Cache-Control", "no-store");
-async function ensureTable(db) {
-  await db.prepare("CREATE TABLE IF NOT EXISTS scan_results(date TEXT PRIMARY KEY,payload TEXT,updated_at INTEGER)").run();
+async function hubRequest(env, path, method='GET', body=undefined) {
+ if(!env.INGEST_HUB||!env.INGEST_HUB_TOKEN)throw Error('ingest unavailable');
+ return env.INGEST_HUB.fetch(new Request('https://stock-ingest.internal'+path,{method,headers:{Authorization:'Bearer '+env.INGEST_HUB_TOKEN,'Content-Type':'application/json'},body}));
 }
 app.post("/api/scan-ingest", async (c) => {
   noStore(c);
@@ -1926,18 +1927,7 @@ app.post("/api/scan-ingest", async (c) => {
       return c.json({ error: "bad payload" }, 400);
     const ageDays = (Date.now() - Date.parse(data.scanDate + "T12:00:00Z")) / 864e5;
     if (ageDays < -1 || ageDays > 30) return c.json({ error: "date out of range" }, 400);
-    await ensureTable(c.env.DB);
-    const existing = await c.env.DB.prepare("SELECT payload FROM scan_results WHERE date=?").bind(data.scanDate).first();
-    if (existing) {
-      try {
-        const prior = JSON.parse(existing.payload);
-        if ((prior.coverage?.valid || 0) > (data.coverage?.valid || 0))
-          return c.json({ error: "worse coverage than delivered same-day scan" }, 409);
-      } catch (e) {
-      }
-    }
-    await c.env.DB.prepare("INSERT INTO scan_results(date,payload,updated_at) VALUES (?,?,?) ON CONFLICT(date) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at").bind(data.scanDate, JSON.stringify(data), Math.floor(Date.now() / 1e3)).run();
-    return c.json({ ok: true, date: data.scanDate }, 201);
+    try {return await hubRequest(c.env,'/publish','POST',text)}catch{return c.json({error:'unavailable'},503)}
   } catch (e) {
     return c.json({ error: String(e.message || e).slice(0, 120) }, 401);
   }
@@ -1945,9 +1935,7 @@ app.post("/api/scan-ingest", async (c) => {
 app.get("/api/scan-status", async (c) => {
   noStore(c);
   try {
-    await ensureTable(c.env.DB);
-    const row = await c.env.DB.prepare("SELECT date,updated_at FROM scan_results ORDER BY date DESC LIMIT 1").first();
-    return c.json({ latest: row ? row.date : null, updatedAt: row ? row.updated_at : null });
+    return await hubRequest(c.env,'/status');
   } catch (e) {
     return c.json({ latest: null, error: "unavailable" }, 503);
   }
@@ -1960,3 +1948,4 @@ var index_default = app;
 export {
   index_default as default
 };
+

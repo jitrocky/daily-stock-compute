@@ -3,7 +3,6 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-[[d1_databases]]
-binding = "DB"
-database_name = "daily-stock-mail"
-database_id = "a5d15792-1323-40e7-803f-a43c9e83a33c"
+[[services]]
+binding = "INGEST_HUB"
+service = "rockyu-business-hub-stock-ingest"
