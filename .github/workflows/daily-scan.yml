@@ -27,7 +27,8 @@ jobs:
           import os
           from datetime import datetime
           from zoneinfo import ZoneInfo
-          run = os.environ['EVENT'] != 'schedule' or datetime.now(ZoneInfo('America/Toronto')).hour == 21
+          h = datetime.now(ZoneInfo('America/Toronto')).hour
+          run = os.environ['EVENT'] != 'schedule' or h >= 21 or h <= 5
           open(os.environ['GITHUB_OUTPUT'],'a').write('run=' + str(run).lower() + '\n')
           print('gate run=', run)
           PY
